@@ -1,5 +1,4 @@
 datasets/
 node_modules/
-package.json
 dist/
 build/

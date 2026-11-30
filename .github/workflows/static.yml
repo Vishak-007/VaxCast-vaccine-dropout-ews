@@ -1,42 +1,65 @@
-name: Deploy static content to Pages
 
+# Name displayed in the GitHub Actions tab
+name: Deploy VaxCast to GitHub Pages
+
+# Trigger this workflow when the CI workflow finishes
 on:
-  # Runs on pushes targeting the default branch
-  push:
+  workflow_run:
+    workflows: ["VaxCast CI Pipeline"]
+    types:
+      - completed
     branches: ["main"]
 
-  # Allows you to run this workflow manually from the Actions tab
-  workflow_dispatch:
-
-# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
+# Permissions required for downloading artifacts and deploying Pages
 permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read
 
-# Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
-# However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.
+# Prevent multiple Pages deployments from running simultaneously
 concurrency:
-  group: "pages"
+  group: pages
   cancel-in-progress: false
 
 jobs:
-  # Single deploy job since we're just deploying
   deploy:
+    # Deploy only if CI succeeded and was triggered by a push
+    # Pull requests and failed CI runs will not be deployed
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push'
+
+    # GitHub Pages deployment environment
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+
+    # Use a fresh Ubuntu virtual machine
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Pages
+      # Download the artifact created by the CI workflow
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: vaxcast-dashboard
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          path: dist/
+
+      # Configure GitHub Pages for deployment
+      - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
-      - name: Upload artifact
+
+      # Package the downloaded dashboard files for GitHub Pages
+      - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          # Upload entire repository
-          path: 'dosewatch/dashboard/'
+          path: dist/
+
+      # Publish the dashboard to GitHub Pages
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@v4

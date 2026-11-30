@@ -1,1 +1,81 @@
-ci
+name: VaxCast CI Pipeline
+
+on:
+  push: 
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  
+  workflow_dispatch:
+
+    jobs:
+
+#=====================================================================================================
+
+      python-tests:
+        name: Run Python Tests
+        runs-on: ubuntu-latest
+        steps:
+          - name: Checkout code
+            uses: actions/checkout@v4
+          - name: Set up Python 3.11
+            uses: actions/setup-python@v5
+            with:
+              python-version: 3.11
+          - name: Install dependencies
+            run: |
+              python -m pip install --upgrade pip
+              pip install -r requirements.txt
+          - name: Run Ruff
+            run: |
+              ruff check . --exit-zero
+          - name: Run tests
+            run: | 
+              pytest --maxfail=1 --disable-warnings -q
+
+  #=====================================================================================================
+
+
+      javascript-tests:
+        name: Run JavaScript Tests
+        runs-on: ubuntu-latest
+        steps:
+          - name: Checkout code
+            uses: actions/checkout@v4
+          - name: Set up Node.js
+            uses: actions/setup-node@v4
+            with:
+              node-version: 20
+              cache: "npm"
+          - name: Install dependencies
+            run: npm ci
+          - name: Check JS syntax
+            run: node --check dosewatch/dashboard/app.js
+  #=====================================================================================================
+
+      build:
+        name: Build JavaScript
+        runs-on: ubuntu-latest
+        needs: 
+          - javascript-tests
+          - python-tests
+        steps:  
+          - name: Checkout code
+            uses: actions/checkout@v4
+          - name: Prepare Dashboard
+            run: |
+              mkdir -p dist
+              cp -r dosewatch/dashboard/. dist/
+
+          - name: Verify build files
+            run: |
+              test -f dist/index.html
+              test -f dist/app.js
+              test -f dist/styles.css
+          
+          - name: Upload build artifact
+            uses: actions/upload-artifact@v4
+            with:
+              name: vaxcast-dashboard
+              path: dist/
+          
